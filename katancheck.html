@@ -1118,7 +1118,7 @@
     let activeReportPeriod = 'daily';
     let activeHealthTab = 'med';
     let audioCtx = null;
-    let isSyncing = false;
+    let syncQueuePromise = Promise.resolve();
 
     let recognition = null;
     let pendingVoiceAction = null;
@@ -1245,7 +1245,7 @@
       }
     }
 
-    function isDuplicateRecentEvent(type, note = '', targetTs = Date.now(), windowMs = 4000) {
+    function isDuplicateRecentEvent(type, note = '', targetTs = Date.now(), windowMs = 2500) {
       const cleanNote = String(note || '').trim();
       return state.events.some(ev => {
         if (!ev || ev.type !== type) return false;
@@ -2358,7 +2358,7 @@
       const sleepSec = Math.max(1, Math.floor((nowTs - openSleep.ts) / 1000));
       const formatted = formatSleepDuration(sleepSec);
       const note = state.lang === 'en' ? `Slept ${formatted}` : `ישן ${formatted}`;
-      if (isDuplicateRecentEvent('wake', note, nowTs, 4000)) return null;
+      if (isDuplicateRecentEvent('wake', note, nowTs, 2500)) return null;
 
       const bannerMsg = state.lang === 'en'
         ? `Total sleep: ${formatted} (${formatTime(openSleep.ts)} - ${formatTime(nowTs)})`
@@ -2393,7 +2393,7 @@
         ? (state.lang === 'en' ? `Slept ${formatSleepDuration(Math.max(1, Math.floor((now - openSleep.ts) / 1000)))}` : `ישן ${formatSleepDuration(Math.max(1, Math.floor((now - openSleep.ts) / 1000)))}`)
         : (state.lang === 'en' ? 'No prior sleep logged' : 'ללא שעת הירדמות קודמת');
 
-      if (isDuplicateRecentEvent('wake', expectedNote, now, 4000)) return;
+      if (isDuplicateRecentEvent('wake', expectedNote, now, 2500)) return;
 
       const created = createWakeEventIfNeeded(now, true);
 
@@ -2424,7 +2424,7 @@
     function logActionWithAutoWake(type, note = '', eventTs = null, durationSec = null) {
       const now = Date.now();
       const targetTs = eventTs || now;
-      if (isDuplicateRecentEvent(type, note, targetTs, 4000)) {
+      if (isDuplicateRecentEvent(type, note, targetTs, 2500)) {
         return;
       }
 
@@ -2495,7 +2495,7 @@
 
     function toggleTummyTimer() {
       const now = Date.now();
-      if (now - lastTummyToggleAt < 2500) return;
+      if (now - lastTummyToggleAt < 1500) return;
       lastTummyToggleAt = now;
 
       if (!state.tummyStartTs) {
@@ -2518,7 +2518,7 @@
         localStorage.removeItem('bt_tummy_start');
         localStorage.setItem('bt_tummy_updated', String(state.tummyTimerUpdatedAt));
         const label = formatDuration(elapsedSec);
-        if (!isDuplicateRecentEvent('tummy', label, startTs, 4000)) {
+        if (!isDuplicateRecentEvent('tummy', label, startTs, 2500)) {
           const ev = {
             id: makeEventId('t_'),
             type: 'tummy',
@@ -2638,7 +2638,7 @@
         beepedThisOpen = false;
         vitPoppedThisOpen = false;
         tummyPoppedThisOpen = false;
-        pullFromCloud(true);
+        syncWithCloud();
         render();
         triggerAlertsOnOpen();
       }
@@ -2953,16 +2953,32 @@
     }
 
     async function parseNtfyLine(line) {
-      const msgObj = JSON.parse(line);
-      if (!msgObj) return null;
-      if (msgObj.message) {
-        return JSON.parse(msgObj.message);
+      let msgObj = null;
+      try {
+        msgObj = JSON.parse(line);
+      } catch (e) {
+        return null;
       }
-      if (msgObj.attachment && msgObj.attachment.url) {
-        const attRes = await fetch(msgObj.attachment.url);
-        if (attRes.ok) {
-          return await attRes.json();
+      if (!msgObj || typeof msgObj !== 'object') return null;
+
+      if (msgObj.message !== undefined && msgObj.message !== null) {
+        if (typeof msgObj.message === 'object') return msgObj.message;
+        if (typeof msgObj.message === 'string') {
+          try {
+            return JSON.parse(msgObj.message);
+          } catch (e) {
+            return null;
+          }
         }
+      }
+
+      if (msgObj.attachment && msgObj.attachment.url) {
+        try {
+          const attRes = await fetch(msgObj.attachment.url, { cache: 'no-store' });
+          if (attRes.ok) {
+            return await attRes.json();
+          }
+        } catch (e) {}
       }
       return null;
     }
@@ -2972,7 +2988,7 @@
       const status = document.getElementById('syncStatus');
       try {
         const topic = getTopicName();
-        const res = await fetch(`${SYNC_SERVER}/${topic}/json?poll=1&since=48h`, { cache: 'no-store' });
+        const res = await fetch(`${SYNC_SERVER}/${topic}/json?poll=1&since=72h`, { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const text = await res.text();
         const lines = text.trim().split('\n').filter(Boolean);
@@ -2984,23 +3000,21 @@
         let latestTummyUpdatedAt = state.tummyTimerUpdatedAt || 0;
 
         for (const line of lines) {
-          try {
-            const payload = await parseNtfyLine(line);
-            if (!payload) continue;
-            if (Array.isArray(payload.deletedIds)) {
-              allRemoteDeleted = mergeDeletedIds(allRemoteDeleted, payload.deletedIds);
-            }
-            if (Array.isArray(payload.events)) {
-              allRemoteEvents = allRemoteEvents.concat(expandEvents(payload.events));
-            }
-            if (payload.profile && typeof payload.profile === 'object') {
-              latestMergedProfile = mergeProfile(latestMergedProfile, payload.profile);
-            }
-            if (payload.tummyTimer && Number(payload.tummyTimer.updatedAt || 0) > latestTummyUpdatedAt) {
-              latestTummyUpdatedAt = Number(payload.tummyTimer.updatedAt);
-              latestTummyStartTs = payload.tummyTimer.startTs ? Number(payload.tummyTimer.startTs) : null;
-            }
-          } catch (innerErr) {}
+          const payload = await parseNtfyLine(line);
+          if (!payload || typeof payload !== 'object') continue;
+          if (Array.isArray(payload.deletedIds)) {
+            allRemoteDeleted = mergeDeletedIds(allRemoteDeleted, payload.deletedIds);
+          }
+          if (Array.isArray(payload.events)) {
+            allRemoteEvents = allRemoteEvents.concat(expandEvents(payload.events));
+          }
+          if (payload.profile && typeof payload.profile === 'object') {
+            latestMergedProfile = mergeProfile(latestMergedProfile, payload.profile);
+          }
+          if (payload.tummyTimer && Number(payload.tummyTimer.updatedAt || 0) > latestTummyUpdatedAt) {
+            latestTummyUpdatedAt = Number(payload.tummyTimer.updatedAt);
+            latestTummyStartTs = payload.tummyTimer.startTs ? Number(payload.tummyTimer.startTs) : null;
+          }
         }
 
         const deletedSet = new Set(allRemoteDeleted);
@@ -3081,18 +3095,14 @@
       }
     }
 
-    async function syncWithCloud() {
-      if (isSyncing) {
-        setTimeout(syncWithCloud, 600);
-        return;
-      }
-      isSyncing = true;
-      try {
-        await pullFromCloud(true);
-        await pushToCloud();
-      } finally {
-        isSyncing = false;
-      }
+    function syncWithCloud() {
+      syncQueuePromise = syncQueuePromise
+        .catch(() => {})
+        .then(async () => {
+          await pullFromCloud(true);
+          await pushToCloud();
+        });
+      return syncQueuePromise;
     }
 
     async function testSyncConnection() {
@@ -3515,7 +3525,7 @@
     triggerAlertsOnOpen();
     syncWithCloud();
     setInterval(render, 1000);
-    setInterval(() => pullFromCloud(true), 12000);
+    setInterval(() => pullFromCloud(true), 8000);
   </script>
 </body>
 </html>
