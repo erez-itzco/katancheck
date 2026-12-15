@@ -919,6 +919,8 @@
     let recognition = null;
     let pendingVoiceAction = null;
     let voiceAutoTimer = null;
+    let voiceActionExecuted = false;
+    let lastTummyToggleAt = 0;
 
     let selectedHistoryId = null;
     let historyDropTargetId = null;
@@ -931,13 +933,11 @@
       return (I18N[state.lang] && I18N[state.lang][key]) || I18N.he[key] || key;
     }
 
-    // התאמת שם האפליקציה לרוחב המסך כדי שלא ייחתך או ייעלם חלק ממנו
     function fitHeaderTitleToResolution() {
       const h1 = document.getElementById('appTitleH1');
-      const titleSpan = document.getElementById('appTitleText');
       const actions = document.getElementById('headerActions');
       const header = document.getElementById('appHeader');
-      if (!h1 || !titleSpan || !actions || !header) return;
+      if (!h1 || !actions || !header) return;
 
       h1.style.fontSize = '';
       actions.style.gap = '';
@@ -958,6 +958,18 @@
         document.getElementById('voiceBtn')?.classList.replace('p-1.5', 'p-1');
         document.getElementById('themeBtn')?.classList.replace('p-1.5', 'p-1');
       }
+    }
+
+    // בדיקת כפילות מיידית (אותו סוג אירוע, אותה הערה וטווח זמן קצר של עד 4 שניות)
+    function isDuplicateRecentEvent(type, note = '', targetTs = Date.now(), windowMs = 4000) {
+      const cleanNote = String(note || '').trim();
+      return state.events.some(ev => {
+        if (!ev || ev.type !== type) return false;
+        const evNote = String(ev.note || '').trim();
+        const sameNote = evNote === cleanNote;
+        const closeInTime = Math.abs(Number(ev.ts || 0) - Number(targetTs || 0)) <= windowMs;
+        return sameNote && closeInTime;
+      });
     }
 
     // ==================== מודול 1: Smart Countdown להאכלה הבאה ====================
@@ -1462,12 +1474,27 @@
       });
     }
 
-    // ==================== הזנה קולית ====================
+    // ==================== הזנה קולית (ללא כפילויות לכל האופציות) ====================
+    function stopSpeechEngine() {
+      clearTimeout(voiceAutoTimer);
+      voiceAutoTimer = null;
+      if (recognition) {
+        recognition.onresult = null;
+        recognition.onerror = null;
+        recognition.onend = null;
+        try { recognition.abort(); } catch (e) {
+          try { recognition.stop(); } catch (e2) {}
+        }
+        recognition = null;
+      }
+      document.getElementById('voicePulseCircle')?.classList.remove('mic-listening');
+    }
+
     function parseVoiceCommand(rawText) {
       const text = (rawText || '').trim().toLowerCase();
       if (!text) return null;
 
-      if (text.includes('חום') || text.includes('נובימול') || text.includes('אקמולי') || text.includes('תרופה') || text.includes('חיסון')) {
+      if (text.includes('חום') || text.includes('נובימול') || text.includes('אקמולי') || text.includes('תרופה') || text.includes('חיסון') || text.includes('fever') || text.includes('med') || text.includes('vaccine')) {
         return { kind: 'open_health', label: `🌡️ ${t('btnHealthLabel')}` };
       }
       if (text.includes('בטן') || text.includes('tummy')) {
@@ -1514,7 +1541,12 @@
     }
 
     function executeVoiceAction(cmd) {
-      if (!cmd) return;
+      if (!cmd || voiceActionExecuted) return;
+      voiceActionExecuted = true;
+      stopSpeechEngine();
+      pendingVoiceAction = null;
+      closeModal('voiceModal');
+
       if (cmd.kind === 'open_health') {
         openHealthModal();
       } else if (cmd.kind === 'tummy_toggle') {
@@ -1527,8 +1559,9 @@
     }
 
     function openVoiceInput() {
-      clearTimeout(voiceAutoTimer);
+      stopSpeechEngine();
       pendingVoiceAction = null;
+      voiceActionExecuted = false;
 
       document.getElementById('voiceModalTitle').textContent = t('voiceTitle');
       document.getElementById('voiceHintText').textContent = t('voiceHint');
@@ -1555,19 +1588,17 @@
 
     function startSpeechEngine(SpeechRecClass) {
       try {
-        if (recognition) {
-          recognition.onresult = null;
-          recognition.onerror = null;
-          recognition.onend = null;
-          try { recognition.stop(); } catch (e) {}
-        }
+        stopSpeechEngine();
 
         const rec = new SpeechRecClass();
         rec.lang = state.lang === 'en' ? 'en-US' : 'he-IL';
         rec.interimResults = true;
+        rec.continuous = false;
         rec.maxAlternatives = 1;
 
         rec.onresult = (event) => {
+          if (voiceActionExecuted) return;
+
           let transcript = '';
           let isFinal = false;
           for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -1588,13 +1619,13 @@
             confirmRow.classList.remove('hidden');
             confirmRow.classList.add('flex');
 
-            if (isFinal) {
+            if (isFinal && !voiceActionExecuted) {
               clearTimeout(voiceAutoTimer);
               voiceAutoTimer = setTimeout(() => {
-                if (pendingVoiceAction) {
-                  confirmParsedVoiceCommand();
+                if (pendingVoiceAction && !voiceActionExecuted) {
+                  executeVoiceAction(pendingVoiceAction);
                 }
-              }, 900);
+              }, 350);
             }
           } else if (isFinal) {
             document.getElementById('voiceStatusLabel').textContent = t('voiceNoMatch');
@@ -1602,6 +1633,7 @@
         };
 
         rec.onerror = (err) => {
+          if (voiceActionExecuted) return;
           document.getElementById('voicePulseCircle').classList.remove('mic-listening');
           document.getElementById('voiceStatusLabel').textContent =
             (state.lang === 'en' ? 'Mic error: ' : 'שגיאת מיקרופון: ') + (err.error || 'unavailable');
@@ -1609,7 +1641,14 @@
 
         rec.onend = () => {
           document.getElementById('voicePulseCircle').classList.remove('mic-listening');
-          if (!pendingVoiceAction && document.getElementById('voiceTranscriptText').textContent === '—') {
+          if (!voiceActionExecuted && pendingVoiceAction) {
+            clearTimeout(voiceAutoTimer);
+            voiceAutoTimer = setTimeout(() => {
+              if (pendingVoiceAction && !voiceActionExecuted) {
+                executeVoiceAction(pendingVoiceAction);
+              }
+            }, 250);
+          } else if (!voiceActionExecuted && document.getElementById('voiceTranscriptText').textContent === '—') {
             document.getElementById('voiceStatusLabel').textContent = t('voiceNoMatch');
           }
         };
@@ -1623,8 +1662,9 @@
     }
 
     function restartVoiceRecognition() {
-      clearTimeout(voiceAutoTimer);
+      stopSpeechEngine();
       pendingVoiceAction = null;
+      voiceActionExecuted = false;
       document.getElementById('voiceParsedBox').classList.add('hidden');
       document.getElementById('voiceConfirmRow').classList.add('hidden');
       document.getElementById('voiceConfirmRow').classList.remove('flex');
@@ -1637,19 +1677,15 @@
     }
 
     function confirmParsedVoiceCommand() {
-      clearTimeout(voiceAutoTimer);
+      if (voiceActionExecuted) return;
       const cmd = pendingVoiceAction;
-      pendingVoiceAction = null;
-      closeVoiceModal();
       if (cmd) executeVoiceAction(cmd);
     }
 
     function closeVoiceModal() {
-      clearTimeout(voiceAutoTimer);
+      stopSpeechEngine();
       pendingVoiceAction = null;
-      if (recognition) {
-        try { recognition.stop(); } catch (e) {}
-      }
+      voiceActionExecuted = false;
       closeModal('voiceModal');
     }
 
@@ -2026,6 +2062,8 @@
       const sleepSec = Math.max(1, Math.floor((nowTs - openSleep.ts) / 1000));
       const formatted = formatSleepDuration(sleepSec);
       const note = state.lang === 'en' ? `Slept ${formatted}` : `ישן ${formatted}`;
+      if (isDuplicateRecentEvent('wake', note, nowTs, 4000)) return null;
+
       const bannerMsg = state.lang === 'en'
         ? `Total sleep: ${formatted} (${formatTime(openSleep.ts)} - ${formatTime(nowTs)})`
         : `ישן סה״כ ${formatted} (מ-${formatTime(openSleep.ts)} עד ${formatTime(nowTs)})`;
@@ -2054,13 +2092,20 @@
 
     function logWakeUp() {
       const now = Date.now();
+      const openSleep = getOpenSleepEvent(now);
+      const expectedNote = openSleep
+        ? (state.lang === 'en' ? `Slept ${formatSleepDuration(Math.max(1, Math.floor((now - openSleep.ts) / 1000)))}` : `ישן ${formatSleepDuration(Math.max(1, Math.floor((now - openSleep.ts) / 1000)))}`)
+        : (state.lang === 'en' ? 'No prior sleep logged' : 'ללא שעת הירדמות קודמת');
+
+      if (isDuplicateRecentEvent('wake', expectedNote, now, 4000)) return;
+
       const created = createWakeEventIfNeeded(now, true);
 
       if (!created) {
         const ev = {
           id: makeEventId('w_'),
           type: 'wake',
-          note: state.lang === 'en' ? 'No prior sleep logged' : 'ללא שעת הירדמות קודמת',
+          note: expectedNote,
           sleepDurationSec: 0,
           by: state.role,
           ts: now,
@@ -2083,6 +2128,10 @@
     function logActionWithAutoWake(type, note = '', eventTs = null, durationSec = null) {
       const now = Date.now();
       const targetTs = eventTs || now;
+      if (isDuplicateRecentEvent(type, note, targetTs, 4000)) {
+        return;
+      }
+
       const autoWake = AUTO_WAKE_TYPES.has(type) ? createWakeEventIfNeeded(targetTs, true) : null;
 
       const ev = {
@@ -2150,6 +2199,9 @@
 
     function toggleTummyTimer() {
       const now = Date.now();
+      if (now - lastTummyToggleAt < 2500) return;
+      lastTummyToggleAt = now;
+
       if (!state.tummyStartTs) {
         const autoWake = createWakeEventIfNeeded(now, true);
         state.tummyStartTs = now;
@@ -2170,16 +2222,18 @@
         localStorage.removeItem('bt_tummy_start');
         localStorage.setItem('bt_tummy_updated', String(state.tummyTimerUpdatedAt));
         const label = formatDuration(elapsedSec);
-        const ev = {
-          id: makeEventId('t_'),
-          type: 'tummy',
-          note: label,
-          durationSec: elapsedSec,
-          by: state.role,
-          ts: startTs,
-          updatedAt: now
-        };
-        state.events.unshift(ev);
+        if (!isDuplicateRecentEvent('tummy', label, startTs, 4000)) {
+          const ev = {
+            id: makeEventId('t_'),
+            type: 'tummy',
+            note: label,
+            durationSec: elapsedSec,
+            by: state.role,
+            ts: startTs,
+            updatedAt: now
+          };
+          state.events.unshift(ev);
+        }
         saveLocal();
         render();
         showToast(`👶 ${t('tummy')}: ${label}`);
