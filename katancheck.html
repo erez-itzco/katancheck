@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="קטנצ׳ק - מעקב עבור אורי" />
-  <title id="docTitle">קטנצ׳ק • מעקב עבור אורי</title>
+  <title id="docTitle">קטנצ׳ק • עבור אורי</title>
 
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%231e293b'/%3E%3Ctext x='96' y='125' font-size='100' text-anchor='middle'%3E%F0%9F%8D%BC%3C/text%3E%3C/svg%3E" />
   <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%231e293b'/%3E%3Ctext x='96' y='125' font-size='100' text-anchor='middle'%3E%F0%9F%8D%BC%3C/text%3E%3C/svg%3E" />
@@ -20,6 +20,10 @@
     input, select { user-select: text; -webkit-user-select: text; }
     body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     .btn-press:active { transform: scale(0.96); }
+    #appTitleH1 {
+      font-size: clamp(0.875rem, 4.1vw, 1.25rem);
+      line-height: 1.2;
+    }
     @keyframes vitaminFlash {
       0%, 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.75); }
       50% { opacity: 0.65; transform: scale(1.015); box-shadow: 0 0 18px 4px rgba(251, 191, 36, 0.55); }
@@ -58,25 +62,25 @@
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen transition-colors duration-200" id="appBody">
 
-  <div class="max-w-md mx-auto p-4 pb-20">
+  <div class="max-w-md mx-auto p-3.5 sm:p-4 pb-20">
     <!-- כותרת עליונה -->
-    <header class="flex items-center justify-between mb-3 pt-1 gap-2">
-      <div class="min-w-0">
-        <h1 class="text-lg sm:text-xl font-bold tracking-tight flex items-center gap-1.5 truncate">
-          <span>🍼</span> <span id="appTitleText">קטנצ׳ק • עבור אורי</span>
+    <header id="appHeader" class="flex items-center justify-between mb-3 pt-1 gap-1.5">
+      <div class="min-w-0 flex-1">
+        <h1 id="appTitleH1" class="font-bold tracking-tight flex items-center gap-1 whitespace-nowrap">
+          <span class="shrink-0">🍼</span> <span id="appTitleText" class="whitespace-nowrap">קטנצ׳ק • עבור אורי</span>
         </h1>
-        <p class="text-xs text-slate-400 mt-0.5 flex items-center gap-1.5">
-          <span id="syncDot" class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
+        <p class="text-[11px] sm:text-xs text-slate-400 mt-0.5 flex items-center gap-1.5 flex-wrap">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-emerald-400 inline-block shrink-0"></span>
           <span id="syncStatus">מחובר ומסונכרן</span>
           <span>•</span>
           <span id="currentUserBadge" class="font-medium text-sky-400">אבא</span>
         </p>
       </div>
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button id="voiceBtn" onclick="openVoiceInput()" class="p-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-300 text-base btn-press" title="הזנה קולית">🎤</button>
-        <button id="langBtn" onclick="toggleLang()" class="px-2.5 py-2 rounded-xl bg-slate-800/80 border border-slate-700/60 text-xs font-bold text-sky-300" title="Switch Language">EN</button>
-        <button id="themeBtn" onclick="toggleTheme()" class="p-2 rounded-xl bg-slate-800/80 border border-slate-700/60 text-base" title="מצב יום/לילה">☀️</button>
-        <button id="settingsBtn" onclick="openSettings()" class="px-2.5 py-2 rounded-xl bg-slate-800/80 border border-slate-700/60 text-xs sm:text-sm font-medium">
+      <div id="headerActions" class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <button id="voiceBtn" onclick="openVoiceInput()" class="p-1.5 sm:p-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-300 text-sm sm:text-base btn-press" title="הזנה קולית">🎤</button>
+        <button id="langBtn" onclick="toggleLang()" class="px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-800/80 border border-slate-700/60 text-xs font-bold text-sky-300" title="Switch Language">EN</button>
+        <button id="themeBtn" onclick="toggleTheme()" class="p-1.5 sm:p-2 rounded-xl bg-slate-800/80 border border-slate-700/60 text-sm sm:text-base" title="מצב יום/לילה">☀️</button>
+        <button id="settingsBtn" onclick="openSettings()" class="px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-800/80 border border-slate-700/60 text-xs sm:text-sm font-medium whitespace-nowrap">
           <span id="settingsBtnLabel">⚙️ הגדרות</span>
         </button>
       </div>
@@ -236,14 +240,13 @@
       </button>
     </section>
 
-    <!-- היסטוריית פעילות (כולל Select Row -> Drag & Replace והתאמה לאנדרואיד ואפל) -->
+    <!-- היסטוריית פעילות -->
     <section id="historySection">
       <div class="flex items-center justify-between mb-2.5 gap-2">
         <h2 class="text-sm font-semibold text-slate-400 uppercase tracking-wider" id="historyHeader">היסטוריית פעילות (לחיצה לעריכה • לחיצה ארוכה להחלפה)</h2>
         <button id="refreshBtn" onclick="manualRefresh()" class="text-xs text-sky-400 hover:underline shrink-0">רענן עכשיו ↻</button>
       </div>
 
-      <!-- באנר פעיל כשנבחרה שורה בהיסטוריה להחלפה -->
       <div id="historySwapBanner" class="hidden mb-2.5 p-2.5 rounded-xl bg-sky-950/90 border border-sky-400 items-center justify-between gap-2">
         <div class="min-w-0">
           <div class="text-xs font-bold text-sky-300 truncate" id="historySwapBannerTitle">שורה נבחרה להחלפה</div>
@@ -266,14 +269,12 @@
         <button onclick="closeModal('healthModal')" class="text-slate-400 text-sm">✕</button>
       </div>
 
-      <!-- טאבים: תרופה | מדידת חום | חיסון -->
       <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-800 mb-3">
         <button type="button" onclick="setHealthTab('med')" id="hTabMed" class="py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white">💊 תרופה</button>
         <button type="button" onclick="setHealthTab('temp')" id="hTabTemp" class="py-1.5 rounded-lg text-xs font-bold text-slate-400">🌡️ חום גוף</button>
         <button type="button" onclick="setHealthTab('vaccine')" id="hTabVaccine" class="py-1.5 rounded-lg text-xs font-bold text-slate-400">💉 חיסון</button>
       </div>
 
-      <!-- אזור תרופות (כולל נעילת בטיחות כפולה וחישוב מינון לפי משקל) -->
       <div id="healthSectionMed" class="space-y-3">
         <div id="medLockWarningBox" class="hidden p-3 rounded-xl bg-red-950/80 border-2 border-red-500 text-red-100">
           <div class="flex items-center gap-2 font-extrabold text-sm text-red-300 mb-1">
@@ -297,7 +298,6 @@
           </select>
         </div>
 
-        <!-- מחשבון מינון אוטומטי לפי משקל -->
         <div class="p-2.5 rounded-xl bg-sky-950/40 border border-sky-500/30 text-xs">
           <div class="flex items-center justify-between text-sky-300 font-bold mb-0.5">
             <span id="medDoseCalcTitle">⚖️ חישוב מינון משוער לפי משקל</span>
@@ -317,7 +317,6 @@
         </button>
       </div>
 
-      <!-- אזור מדידת חום גוף -->
       <div id="healthSectionTemp" class="hidden space-y-3">
         <div>
           <label class="block text-xs text-slate-400 mb-1" id="tempInputLabel">טמפרטורת גוף (°C)</label>
@@ -335,7 +334,6 @@
         </button>
       </div>
 
-      <!-- אזור חיסונים -->
       <div id="healthSectionVaccine" class="hidden space-y-3">
         <div>
           <label class="block text-xs text-slate-400 mb-1" id="vacSelectLabel">חיסון טיפת חלב / מרפאה</label>
@@ -573,7 +571,6 @@
         <button id="roleMomBtn" onclick="setRole('אמא')" class="py-2 rounded-xl border font-bold text-sm">👩 אמא</button>
       </div>
 
-      <!-- הגדרת יעד ספירה לאחור להאכלה הבאה -->
       <div class="p-3 rounded-xl bg-slate-800/80 border border-slate-700 mb-4">
         <div class="flex items-center justify-between gap-2 mb-1.5">
           <span class="text-sm font-semibold text-sky-300 flex items-center gap-1.5">
@@ -590,7 +587,6 @@
         </select>
       </div>
 
-      <!-- כפתור / שדה BMI הניתן לעריכה עם פונקציונליות מלאה -->
       <div class="p-3 rounded-xl bg-slate-800/80 border border-slate-700 mb-4">
         <div class="flex items-center justify-between gap-2 mb-1.5">
           <button type="button" onclick="document.getElementById('settingsBmiInput').focus()" class="text-sm font-semibold text-emerald-400 flex items-center gap-1.5 text-start">
@@ -933,6 +929,35 @@
 
     function t(key) {
       return (I18N[state.lang] && I18N[state.lang][key]) || I18N.he[key] || key;
+    }
+
+    // התאמת שם האפליקציה לרוחב המסך כדי שלא ייחתך או ייעלם חלק ממנו
+    function fitHeaderTitleToResolution() {
+      const h1 = document.getElementById('appTitleH1');
+      const titleSpan = document.getElementById('appTitleText');
+      const actions = document.getElementById('headerActions');
+      const header = document.getElementById('appHeader');
+      if (!h1 || !titleSpan || !actions || !header) return;
+
+      h1.style.fontSize = '';
+      actions.style.gap = '';
+
+      const availableForTitle = header.clientWidth - actions.offsetWidth - 10;
+      if (availableForTitle <= 0) return;
+
+      let currentSize = parseFloat(window.getComputedStyle(h1).fontSize) || 18;
+      const minSize = 11.5;
+
+      while (h1.scrollWidth > availableForTitle && currentSize > minSize) {
+        currentSize = Math.max(minSize, +(currentSize - 0.5).toFixed(1));
+        h1.style.fontSize = `${currentSize}px`;
+      }
+
+      if (h1.scrollWidth > availableForTitle) {
+        actions.style.gap = '2px';
+        document.getElementById('voiceBtn')?.classList.replace('p-1.5', 'p-1');
+        document.getElementById('themeBtn')?.classList.replace('p-1.5', 'p-1');
+      }
     }
 
     // ==================== מודול 1: Smart Countdown להאכלה הבאה ====================
@@ -1944,6 +1969,8 @@
       document.getElementById('setTummySub').textContent = t('setTummySub');
       document.getElementById('setSaveBtn').textContent = t('saveSync');
       document.getElementById('setCloseBtn').textContent = t('close');
+
+      fitHeaderTitleToResolution();
     }
 
     function formatDuration(totalSec) {
@@ -3118,14 +3145,19 @@
 
       document.getElementById('summaryGrid').innerHTML = summaryItems.join('');
       renderHistoryList();
+      fitHeaderTitleToResolution();
     }
 
     document.getElementById('medDoseInput')?.addEventListener('input', (e) => {
       e.target.dataset.touched = '1';
     });
 
+    window.addEventListener('resize', fitHeaderTitleToResolution);
+    window.addEventListener('orientationchange', () => setTimeout(fitHeaderTitleToResolution, 120));
+
     applyLanguage();
     applyTheme();
+    fitHeaderTitleToResolution();
     triggerAlertsOnOpen();
     syncWithCloud();
     setInterval(render, 1000);
